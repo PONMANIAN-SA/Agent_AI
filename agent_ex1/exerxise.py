@@ -64,8 +64,8 @@ def calculate_discount(price,discount_percent):
     return{
         "original_price" : price,
         "discount_percent" : discount_percent,
-        "discount_amount " : discount_amount,
-        "final_price " : final_price
+        "discount_amount" : discount_amount,
+        "final_price" : final_price
     }
 tool_registry = {
     "get_laptop_price" : get_laptop_price,
