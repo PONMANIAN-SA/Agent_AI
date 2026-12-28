@@ -64,8 +64,8 @@ def calculate_discount(price,discount_percent):
     return{
         "original_price" : price,
         "discount_percent" : discount_percent,
-        "discount_amount" : discount_amount,
-        "final_price" : final_price
+        "discount_amount " : discount_amount,
+        "final_price " : final_price
     }
 tool_registry = {
     "get_laptop_price" : get_laptop_price,
@@ -193,8 +193,16 @@ if message.tool_calls:
     message = response.choices[0].message
     messages.append(message)
     if message.tool_calls:
-        tool_result = execute_parallel(message.tool_calls)
-        messages.extend(tool_result)
+        for call in message.tool_calls:
+            name = call.function.name
+            arguments = json.loads(call.function.arguments)
+            result = tool_registry[name](**arguments)
+            messages.append({
+                "role" : "tool",
+                "tool_call_id" : call.id,
+                "name" : name,
+                "content" : json.dumps(result)
+            })
     final_response = client.chat.completions.create(
         messages=messages,
         model=MODEL
