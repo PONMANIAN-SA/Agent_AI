@@ -73,52 +73,49 @@ tool_registry = {
     "calculate_discount" : calculate_discount
 }
 
-independent_tools =[
+tools = [
     {
-        "type" : "function",
-        "function" : {
-            "name" : "get_laptop_price",
-            "description" : "get the price of the laptop from details",
-            "parameters" : {
-                "type" : "object",
-                "properties" :{
-                    "product" : {"type" :"string"}
+        "type": "function",
+        "function": {
+            "name": "get_laptop_price",
+            "description": "Get laptop price from the available details.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "product": {"type": "string"}
                 },
-                "required" : ["product"]
+                "required": ["product"]
             }
-        } 
+        }
     },
     {
-        "type" : "function",
-        "function" : {
-            "name" : "get_weather",
-            "description" : "get the current weather for city",
-            "parameters" : {
-                "type" : "object",
-                "properties" :{
-                    "location" : {"type" :"string"}
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "description": "Get current weather for a city.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "location": {"type": "string"}
                 },
-                "required" : ["location"]
+                "required": ["location"]
             }
-        } 
-    }
-]
-
-dependent_tools =[
+        }
+    },
     {
-        "type" : "function",
-        "function" : {
-            "name" : "calculate_discount",
-            "description" : "get the price of the laptop from details",
-            "parameters" : {
-                "type" : "object",
-                "properties" :{
-                    "price" : {"type" :"number"},
-                    "discount_percent" : {"type" : "number"}
+        "type": "function",
+        "function": {
+            "name": "calculate_discount",
+            "description": "Calculate laptop discount using its price.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "price": {"type": "number"},
+                    "discount_percent": {"type": "number"}
                 },
-                "required" : ["price","discount_percent"]
+                "required": ["price", "discount_percent"]
             }
-        } 
+        }
     }
 ]
 
@@ -151,14 +148,19 @@ user_request = input("Enter laptop prize and city to check weather : ")
 
 messages = [
     {
-        "role": "system",
-        "content": """
-        You are an agent that uses tools.
+    "role": "system",
+    "content": """
+    You are an intelligent tool-using agent.
 
-        First, identify the independent tool calls.
-        Do not calculate the discount yourself.
-        Use the provided tools.
-        """
+    1. Analyze the user's request.
+    2. Select appropriate tools.
+    3. Call independent tools together when possible.
+    4. Wait for tool results before calling dependent tools.
+    5. Use previous tool results as arguments for subsequent tools.
+    6. Continue until all tasks are completed.
+    7. Never calculate values yourself when a suitable tool exists.
+    8. Provide the final answer when no more tools are needed.
+    """
     },
     {
         "role": "user",
@@ -166,49 +168,39 @@ messages = [
     }
 ]
 
-response = client.chat.completions.create(
-    model= MODEL,
-    messages= messages,
-    tools= independent_tools,
-    tool_choice= "auto",
-    parallel_tool_calls= True
-)
-message = response.choices[0].message
-messages.append(message)
-print(message)
-if message.tool_calls:
-    print("\n Inpendent tools request")
+MAX_ITERATIONS = 10
+
+for iteration in range(MAX_ITERATIONS):
+
+    print(f"\n--- ORCHESTRATION ROUND {iteration + 1} ---")
+
+    response = client.chat.completions.create(
+        model=MODEL,
+        messages=messages,
+        tools=tools,
+        tool_choice="auto",
+        parallel_tool_calls=True
+    )
+
+    message = response.choices[0].message
+
+    messages.append(message)
+
+    if not message.tool_calls:
+
+        print("\nFINAL ANSWER:")
+        print(message.content)
+
+        break
+
+    print("\nLLM REQUESTED TOOLS:")
+
     for call in message.tool_calls:
         print(call.function.name)
 
-    tool_result = execute_parallel(message.tool_calls)
-    messages.extend(tool_result)
+    tool_results = execute_parallel(message.tool_calls)
 
-    response = client.chat.completions.create(
-        model= MODEL,
-        messages =messages,
-        tools =dependent_tools,
-        tool_choice = "auto"
-    )
-    message = response.choices[0].message
-    messages.append(message)
-    if message.tool_calls:
-        for call in message.tool_calls:
-            name = call.function.name
-            arguments = json.loads(call.function.arguments)
-            result = tool_registry[name](**arguments)
-            messages.append({
-                "role" : "tool",
-                "tool_call_id" : call.id,
-                "name" : name,
-                "content" : json.dumps(result)
-            })
-    final_response = client.chat.completions.create(
-        messages=messages,
-        model=MODEL
-    )
-    print("\nFINAL ANSWER:")
-    print(final_response.choices[0].message.content)
+    messages.extend(tool_results)
 
 else:
-    print(message.content)
+    print("Maximum orchestration iterations reached.")
